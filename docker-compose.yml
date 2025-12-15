@@ -1,0 +1,109 @@
+version: '3.8'
+
+services:
+  # PostgreSQL - Context Memory & Transcript Storage
+  postgres:
+    image: postgres:16-alpine
+    container_name: knowva-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: knowva
+      POSTGRES_USER: knowva_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - knowva-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowva_user -d knowva"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # n8n - Automation & Workflow Engine
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: knowva-n8n
+    restart: unless-stopped
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD}
+      - N8N_HOST=${N8N_HOST:-0.0.0.0}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${WEBHOOK_URL}
+      - GENERIC_TIMEZONE=America/New_York
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=knowva
+      - DB_POSTGRESDB_USER=knowva_user
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/workflows
+    networks:
+      - knowva-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Python Execution Layer - AI Agents
+  python-agents:
+    build:
+      context: ./execution
+      dockerfile: Dockerfile
+    container_name: knowva-agents
+    restart: unless-stopped
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=knowva
+      - POSTGRES_USER=knowva_user
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - RETELL_API_KEY=${RETELL_API_KEY}
+      - AIRTABLE_API_KEY=${AIRTABLE_API_KEY}
+      - AIRTABLE_BASE_ID=${AIRTABLE_BASE_ID}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./execution:/app
+      - agent_logs:/app/logs
+    networks:
+      - knowva-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Nginx - Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: knowva-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    networks:
+      - knowva-network
+    depends_on:
+      - n8n
+      - python-agents
+
+volumes:
+  postgres_data:
+  n8n_data:
+  agent_logs:
+
+networks:
+  knowva-network:
+    driver: bridge

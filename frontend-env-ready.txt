@@ -1,0 +1,14 @@
+# KnowVA Frontend Production Environment - READY TO DEPLOY
+# Copy this content to: knowva---voice-ai-intelligence/.env.production
+
+# Gemini API Key (for frontend demo console)
+VITE_GEMINI_API_KEY=AIzaSyC1NhJKaNP_8fDRCsNMQNIAhV1iXU1g2tA
+
+# Backend API URL
+VITE_API_URL=https://api.theknownetworkcorp.com
+
+# Retell Demo Agent ID
+VITE_RETELL_DEMO_AGENT_ID=agent_a4c11f5a0cbedd9dfac1358e01
+
+# Environment flag
+VITE_ENV=production
