@@ -52,3 +52,9 @@ backups/
 # Temporary files
 *.tmp
 temp/
+
+# Sensitive credential files
+.env.production.ready
+YOUR_CREDENTIALS.md
+.env.vercel
+*.ready
